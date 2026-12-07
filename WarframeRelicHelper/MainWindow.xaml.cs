@@ -7,17 +7,25 @@ using System.Drawing;
 using FuzzySharp;
 using System.Runtime.InteropServices;
 using System.Windows.Interop;
+using Windows.Storage.Provider;
 
 namespace WarframeRelicHelper;
 public partial class MainWindow : Window
 {
     const int GWL_EXSTYLE = -20;
     const int WS_EX_TRANSPARENT = 0x00000020;
+    const int HOTKEY_SCAN = 9000;
+    const int HOTKEY_TOGGLE = 9001;
+    const int HOTKEY_EXIT = 9002;
+    const int MOD_SHIFT = 0x0004;
+    const int VK_F9 = 0x78;
+    const int VK_F8 = 0x77;
+    
 
     private MarketService _marketService = new();
     private OcrService _ocrService = new();
     private IntPtr _windowHandle;
-
+    private bool _isScanning = false;
     public MainWindow()
     {
         InitializeComponent();
@@ -76,55 +84,120 @@ public partial class MainWindow : Window
         _windowHandle = new WindowInteropHelper(this).Handle;
         HwndSource.FromHwnd(_windowHandle)?.AddHook(HwndHook);
 
-        RegisterHotKey(_windowHandle, 9000, 0x0000, 0x78);
+        RegisterHotKey(_windowHandle, HOTKEY_SCAN, 0x0000, VK_F9);
+
+        RegisterHotKey(_windowHandle, HOTKEY_TOGGLE, 0x0000, VK_F8);
+    
+        RegisterHotKey(_windowHandle, HOTKEY_EXIT, MOD_SHIFT, VK_F8 );
     }
     protected override void OnClosed(EventArgs e)
     {
-
         base.OnClosed(e);
-        UnregisterHotKey(_windowHandle, 9000);
+        UnregisterHotKey(_windowHandle, HOTKEY_SCAN);
+        UnregisterHotKey(_windowHandle, HOTKEY_TOGGLE);
+        UnregisterHotKey(_windowHandle, HOTKEY_EXIT);
+        try
+        {
+            CloudflareBypasser?.Dispose();
+        }
+        catch { }
     }
     private IntPtr HwndHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         const int WM_HOTKEY = 0x0312;
-        if (msg == WM_HOTKEY && wParam.ToInt32() == 9000)
+        if (msg == WM_HOTKEY)
         {
-            ScanRewardsAsync();
-            handled = true;
+            switch(wParam.ToInt32())
+            {
+                case HOTKEY_SCAN:
+                    {
+                        ScanRewardsAsync();
+                        handled = true;
+                        break;
+                    }
+                    case HOTKEY_TOGGLE:
+                    {
+                        ToggleOverlay();
+                        handled = true;
+                        break;
+                    }
+                    case HOTKEY_EXIT:
+                    {
+                        this.Close();
+                        handled = true;
+                        break;
+                    }
+            }
+            
         }
 
         return IntPtr.Zero;
     }
 
+    private void ToggleOverlay()
+    {
+        if (CloudflareBypasser.Visibility == Visibility.Visible)
+        {
+            return;
+        }
+        if (this.Visibility == Visibility.Visible)
+        {
+            this.Visibility = Visibility.Hidden;
+            return;
+        }
+        if(this.Visibility == Visibility.Hidden)
+        {
+            this.Visibility = Visibility.Visible;
+            return;
+        }
+    }
+
     private async void ScanRewardsAsync()
     {
-        ResultText.Text = "";
-        var engine = OcrEngine.TryCreateFromLanguage(new Windows.Globalization.Language("en-US"));
-
-        using var fullBmp = _ocrService.CaptureScreen();
-
-        var rect = new Rectangle();
-
-        rect.X = (int)(fullBmp.Width * 0.25);
-        rect.Y = (int)(fullBmp.Height * 0.355);
-        rect.Width = (int)(fullBmp.Width * 0.50);
-        rect.Height = (int)(fullBmp.Height * 0.095);
-
-        using var crop = fullBmp.Clone(rect, fullBmp.PixelFormat);
-
-        var rewards = await _ocrService.RecognizeBitmapAsync(crop, engine);
-
-        foreach (var reward in rewards)
+        try
         {
-            try
+            if(CloudflareBypasser.Visibility == Visibility.Visible)
             {
-                ResultText.Text += $"{reward} | Price:" + await _marketService.GetPriceByRawNameAsync(reward.ToString()) + " \n";
+                return;
             }
-            catch
+            this.Visibility = Visibility.Visible;
+            if (_isScanning)
             {
-                ResultText.Text += $"{reward} | Price: ? \n";
+                return;
             }
-            await Task.Delay(350);
+            _isScanning = true;
+            ResultText.Text = "";
+            var engine = OcrEngine.TryCreateFromLanguage(new Windows.Globalization.Language("en-US"));
+
+            using var fullBmp = _ocrService.CaptureScreen();
+
+            var rect = new Rectangle();
+
+            rect.X = (int)(fullBmp.Width * 0.25);
+            rect.Y = (int)(fullBmp.Height * 0.355);
+            rect.Width = (int)(fullBmp.Width * 0.50);
+            rect.Height = (int)(fullBmp.Height * 0.095);
+
+            using var crop = fullBmp.Clone(rect, fullBmp.PixelFormat);
+
+            var rewards = await _ocrService.RecognizeBitmapAsync(crop, engine);
+
+            foreach (var reward in rewards)
+            {
+                try
+                {
+                    ResultText.Text += $"{reward} | Price:" + await _marketService.GetPriceByRawNameAsync(reward.ToString()) + " \n";
+                }
+                catch
+                {
+                    ResultText.Text += $"{reward} | Price: ? \n";
+                }
+                await Task.Delay(350);
+            }
+        }
+        finally
+        {
+            _isScanning = false;
         }
        
     }
