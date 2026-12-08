@@ -169,18 +169,9 @@ public partial class MainWindow : Window
             ResultText.Text = "";
             var engine = OcrEngine.TryCreateFromLanguage(new Windows.Globalization.Language("en-US"));
 
-            using var fullBmp = _ocrService.CaptureScreen();
+            var bmp = _ocrService.CaptureRewardsArea();
 
-            var rect = new Rectangle();
-
-            rect.X = (int)(fullBmp.Width * 0.25);
-            rect.Y = (int)(fullBmp.Height * 0.355);
-            rect.Width = (int)(fullBmp.Width * 0.50);
-            rect.Height = (int)(fullBmp.Height * 0.095);
-
-            using var crop = fullBmp.Clone(rect, fullBmp.PixelFormat);
-
-            var rewards = await _ocrService.RecognizeBitmapAsync(crop, engine);
+            var rewards = await _ocrService.RecognizeBitmapAsync(bmp, engine);
 
             foreach (var reward in rewards)
             {

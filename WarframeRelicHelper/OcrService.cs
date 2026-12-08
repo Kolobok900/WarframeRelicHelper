@@ -4,12 +4,14 @@ using System.IO;
 using Windows.Graphics.Imaging;
 using Windows.Media.Ocr;
 using Windows.Graphics;
+using System.Runtime.InteropServices;
 
 namespace WarframeRelicHelper
 {
     class OcrService
     {
-       
+        const int SM_CXSCREEN = 0;
+        const int SM_CYSCREEN = 1;
         public async Task<List<string>> RecognizeBitmapAsync(Bitmap bitmap, OcrEngine engine)
         {
             using var ms = new MemoryStream();
@@ -19,6 +21,9 @@ namespace WarframeRelicHelper
             using var ras = ms.AsRandomAccessStream();
             var decoder = await BitmapDecoder.CreateAsync(ras);
             using var softwareBitmap = await decoder.GetSoftwareBitmapAsync();
+
+            double cardMergeThreshold = softwareBitmap.PixelWidth * 0.125;
+            double lineStep = softwareBitmap.PixelHeight * 0.10;
 
             var ocrResult = await engine.RecognizeAsync(softwareBitmap);
 
@@ -39,7 +44,7 @@ namespace WarframeRelicHelper
                 double lastCardCenter = lastCard.Average(w => w.BoundingRect.X + w.BoundingRect.Width / 2.0);
 
                 var abs = Math.Abs(wordCenter - lastCardCenter);
-                if(abs < 120)
+                if(abs < cardMergeThreshold)
                 {
                     lastCard.Add(word);
                 }
@@ -51,7 +56,7 @@ namespace WarframeRelicHelper
             var result = new List<string>();
             foreach (var card in cards) {
                 var orderedWords = card
-                    .OrderBy(w => Math.Round(w.BoundingRect.Y / 10.0))
+                    .OrderBy(w => Math.Round(w.BoundingRect.Y / lineStep))
                     .ThenBy(w => w.BoundingRect.X)
                     .Select(w => w.Text);
 
@@ -61,14 +66,24 @@ namespace WarframeRelicHelper
             return result;
         }
 
-        public Bitmap CaptureScreen()
+        public Bitmap CaptureRewardsArea()
         {
-            var bmp = new Bitmap(1920, 1080);
+            int screenWidth = GetSystemMetrics(SM_CXSCREEN);
+            int screenHeight = GetSystemMetrics(SM_CYSCREEN);
+
+            int cropWidth = (int)(screenHeight * 0.889);
+            int cropHeight = (int)(screenHeight * 0.095);
+            int cropX = (screenWidth - cropWidth) / 2;
+            int cropY = (int)(screenHeight * 0.355);
+
+            var bmp = new Bitmap(cropWidth, cropHeight);
 
             using var g = Graphics.FromImage(bmp);
-            g.CopyFromScreen(0, 0, 0, 0, bmp.Size);
+            g.CopyFromScreen(cropX, cropY, 0, 0, bmp.Size);
 
             return bmp;
         }
+
+        [DllImport("user32.dll")] private static extern int GetSystemMetrics(int nIndex);
     }
 }
