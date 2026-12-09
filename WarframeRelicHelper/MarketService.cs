@@ -4,6 +4,8 @@ using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.Json;
 using FuzzySharp;
+using System.Collections.Concurrent;
+using System.Drawing.Imaging;
 
 namespace WarframeRelicHelper
 {
@@ -11,6 +13,8 @@ namespace WarframeRelicHelper
     {
         private Dictionary<string, string> _primeItems = new();
         private HttpClient _httpClient = new();
+        private readonly ConcurrentDictionary<string, (int? Price, DateTime CachedAt)> _priceCache = new();
+        private readonly SemaphoreSlim _rateLimiter = new(2, 2);
 
         public void Initialize(CookieContainer cookieContainer, string userAgent)
         {
@@ -38,12 +42,33 @@ namespace WarframeRelicHelper
 
         public async Task<int?> GetLowestPriceAsync(string slug)
         {
-            var orders = await _httpClient.GetFromJsonAsync<V2OrdersResponse>($"orders/item/{slug}");
-            return orders?.Data?
-                .Where(o => o.Type == "sell" && o.User.Status == "ingame")
-                .OrderBy(o => o.Platinum)
-                .Select(o => (int?)o.Platinum)
-                .FirstOrDefault();
+            if (_priceCache.TryGetValue(slug, out var cached))
+            {
+                if (DateTime.UtcNow - cached.CachedAt < TimeSpan.FromMinutes(10))
+                {
+                    return cached.Price;
+                }
+            }
+
+            await _rateLimiter.WaitAsync();
+
+            try
+            { 
+                var orders = await _httpClient.GetFromJsonAsync<V2OrdersResponse>($"orders/item/{slug}");
+                var result = orders?.Data?
+                    .Where(o => o.Type == "sell" && o.User.Status == "ingame")
+                    .OrderBy(o => o.Platinum)
+                    .Select(o => (int?)o.Platinum)
+                    .FirstOrDefault();
+
+                _priceCache[slug] = (result, DateTime.UtcNow);
+
+                return result;
+            }
+            finally
+            {
+                _rateLimiter?.Release();
+            }
         }
 
         public async Task<int?> GetPriceByRawNameAsync(string ocrText)

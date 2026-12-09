@@ -169,22 +169,24 @@ public partial class MainWindow : Window
             ResultText.Text = "";
             var engine = OcrEngine.TryCreateFromLanguage(new Windows.Globalization.Language("en-US"));
 
-            var bmp = _ocrService.CaptureRewardsArea();
+            using var bmp = _ocrService.CaptureRewardsArea();
 
             var rewards = await _ocrService.RecognizeBitmapAsync(bmp, engine);
 
-            foreach (var reward in rewards)
+            var tasks = rewards.Select(async reward =>
             {
                 try
                 {
-                    ResultText.Text += $"{reward} | Price:" + await _marketService.GetPriceByRawNameAsync(reward.ToString()) + " \n";
+                   return $"{reward} | Price:" + await _marketService.GetPriceByRawNameAsync(reward.ToString());
                 }
                 catch
                 {
-                    ResultText.Text += $"{reward} | Price: ? \n";
+                   return $"{reward} | Price: ?";
                 }
-                await Task.Delay(350);
-            }
+            });
+            var results = await Task.WhenAll(tasks);
+
+            ResultText.Text = string.Join("\n", results);
         }
         finally
         {
