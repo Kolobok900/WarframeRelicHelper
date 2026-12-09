@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 namespace JsonModel
 {
     public record V2ItemsResponse([property: JsonPropertyName("data")] List<V2Item> Data);
-    public record V2Item([property: JsonPropertyName("slug")] string Slug, [property: JsonPropertyName("i18n")] V2I18n I18n);
+    public record V2Item([property: JsonPropertyName("slug")] string Slug, [property: JsonPropertyName("i18n")] V2I18n I18n, [property: JsonPropertyName("ducats")] int? Ducats = null, [property: JsonPropertyName("tags")] List<string>? Tags = null);
     public record V2I18n([property: JsonPropertyName("en")] V2Locale En);
     public record V2Locale([property: JsonPropertyName("name")] string Name);
 

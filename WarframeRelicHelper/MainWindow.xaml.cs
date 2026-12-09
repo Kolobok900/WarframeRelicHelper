@@ -26,6 +26,7 @@ public partial class MainWindow : Window
     private OcrService _ocrService = new();
     private IntPtr _windowHandle;
     private bool _isScanning = false;
+    private OcrEngine engine = OcrEngine.TryCreateFromLanguage(new Windows.Globalization.Language("en-US"));
     public MainWindow()
     {
         InitializeComponent();
@@ -154,6 +155,11 @@ public partial class MainWindow : Window
 
     private async void ScanRewardsAsync()
     {
+        if (engine == null)
+        {
+            StatusText.Text = "Error: English OCR pack not installed in Windows!";
+            return;
+        }
         try
         {
             if(CloudflareBypasser.Visibility == Visibility.Visible)
@@ -167,7 +173,6 @@ public partial class MainWindow : Window
             }
             _isScanning = true;
             ResultText.Text = "";
-            var engine = OcrEngine.TryCreateFromLanguage(new Windows.Globalization.Language("en-US"));
 
             using var bmp = _ocrService.CaptureRewardsArea();
 
@@ -177,11 +182,23 @@ public partial class MainWindow : Window
             {
                 try
                 {
-                   return $"{reward} | Price:" + await _marketService.GetPriceByRawNameAsync(reward.ToString());
+                   var info = await _marketService.GetPriceByRawNameAsync(reward.ToString());
+                    if(info == null)
+                    {
+                        return $"{reward} | ? pl. | ? duc.";
+                    }
+                    if (info.Value.Platinum == null)
+                    {
+                        return $"{reward} | ? pl. | {info.Value.Ducats} duc. ";
+                    }
+                    else
+                    {
+                        return $"{reward} | {info.Value.Platinum} pl. | {info.Value.Ducats} duc. ";
+                    }
                 }
                 catch
                 {
-                   return $"{reward} | Price: ?";
+                   return $"{reward} | ? pl. | ? duc.";
                 }
             });
             var results = await Task.WhenAll(tasks);

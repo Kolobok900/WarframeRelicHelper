@@ -11,7 +11,7 @@ namespace WarframeRelicHelper
 {
     class MarketService
     {
-        private Dictionary<string, string> _primeItems = new();
+        private Dictionary<string, (string Slug, int Ducats)> _primeItems = new();
         private HttpClient _httpClient = new();
         private readonly ConcurrentDictionary<string, (int? Price, DateTime CachedAt)> _priceCache = new();
         private readonly SemaphoreSlim _rateLimiter = new(2, 2);
@@ -33,7 +33,7 @@ namespace WarframeRelicHelper
             {
                 _primeItems = itemResponse.Data
                     .Where(i => i.Slug.Contains("_prime_") && !i.Slug.EndsWith("_set"))
-                    .ToDictionary(i => i.I18n.En.Name.ToLowerInvariant(), i => i.Slug);
+                    .ToDictionary(i => i.I18n.En.Name.ToLowerInvariant(), i => (i.Slug, i.Ducats ?? 0));
             }
             var count = _primeItems.Count;
 
@@ -55,11 +55,17 @@ namespace WarframeRelicHelper
             try
             { 
                 var orders = await _httpClient.GetFromJsonAsync<V2OrdersResponse>($"orders/item/{slug}");
-                var result = orders?.Data?
+                var topPrices = orders?.Data?
                     .Where(o => o.Type == "sell" && o.User.Status == "ingame")
                     .OrderBy(o => o.Platinum)
-                    .Select(o => (int?)o.Platinum)
-                    .FirstOrDefault();
+                    .Select(o => o.Platinum)
+                    .Take(3).ToList();
+
+                int? result = null;
+                if (topPrices != null && topPrices.Count > 0)
+                {
+                    result = (int?)Math.Round(topPrices.Average());
+                }
 
                 _priceCache[slug] = (result, DateTime.UtcNow);
 
@@ -71,14 +77,17 @@ namespace WarframeRelicHelper
             }
         }
 
-        public async Task<int?> GetPriceByRawNameAsync(string ocrText)
+        public async Task<(int? Platinum, int Ducats)?> GetPriceByRawNameAsync(string ocrText)
         {
             if(string.IsNullOrWhiteSpace(ocrText)) return null;
 
             var item = Process.ExtractOne(ocrText.ToLowerInvariant(), _primeItems.Keys);
-            if (item.Score >= 85)
+
+            if (item != null && item.Score >= 85)
             {
-                return await GetLowestPriceAsync(_primeItems[item.Value]);
+                var itemData = _primeItems[item.Value];
+                var platinum = await GetLowestPriceAsync(itemData.Slug);
+                return (platinum, itemData.Ducats);
             }
             return null;
         }
