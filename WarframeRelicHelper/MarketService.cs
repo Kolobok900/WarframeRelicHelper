@@ -5,11 +5,11 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using FuzzySharp;
 using System.Collections.Concurrent;
-using System.Drawing.Imaging;
+using WarframeRelicHelper.Interfaces;
 
 namespace WarframeRelicHelper
 {
-    class MarketService
+    public class MarketService : IMarketService
     {
         private Dictionary<string, (string Slug, int Ducats)> _primeItems = new();
         private HttpClient _httpClient = new();
@@ -32,7 +32,8 @@ namespace WarframeRelicHelper
             if (itemResponse?.Data != null)
             {
                 _primeItems = itemResponse.Data
-                    .Where(i => i.Slug.Contains("_prime_") && !i.Slug.EndsWith("_set"))
+                    .Where(i => i.Tags != null && i.Tags.Contains("prime") && !i.Slug.EndsWith("_set")
+                    && (i.Tags.Contains("component") || i.Tags.Contains("blueprint") || (i.Ducats ?? 0) > 0))
                     .ToDictionary(i => i.I18n.En.Name.ToLowerInvariant(), i => (i.Slug, i.Ducats ?? 0));
             }
             var count = _primeItems.Count;
@@ -80,6 +81,11 @@ namespace WarframeRelicHelper
         public async Task<(int? Platinum, int Ducats)?> GetPriceByRawNameAsync(string ocrText)
         {
             if(string.IsNullOrWhiteSpace(ocrText)) return null;
+
+            if (ocrText.Contains("forma", StringComparison.OrdinalIgnoreCase))
+            {
+                return (0,0);
+            }
 
             var item = Process.ExtractOne(ocrText.ToLowerInvariant(), _primeItems.Keys);
 

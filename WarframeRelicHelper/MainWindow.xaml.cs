@@ -7,7 +7,7 @@ using System.Drawing;
 using FuzzySharp;
 using System.Runtime.InteropServices;
 using System.Windows.Interop;
-using Windows.Storage.Provider;
+using WarframeRelicHelper.Interfaces;
 
 namespace WarframeRelicHelper;
 public partial class MainWindow : Window
@@ -22,14 +22,17 @@ public partial class MainWindow : Window
     const int VK_F8 = 0x77;
     
 
-    private MarketService _marketService = new();
-    private OcrService _ocrService = new();
+    private readonly IMarketService _marketService;
+    private readonly IOcrService _ocrService;
     private IntPtr _windowHandle;
     private bool _isScanning = false;
     private OcrEngine engine = OcrEngine.TryCreateFromLanguage(new Windows.Globalization.Language("en-US"));
-    public MainWindow()
+    public MainWindow(IMarketService marketService, IOcrService ocrService)
     {
         InitializeComponent();
+        
+        _ocrService = ocrService;
+        _marketService = marketService;
 
         CloudflareBypasser.NavigationCompleted += OnNavigationCompleted;
 
@@ -69,14 +72,7 @@ public partial class MainWindow : Window
 
         int? count = _marketService.GetAllPrimeItems(cleanJson);
         StatusText.Text = $"Check was done! Loading item base. Loaded: {count}";
-
-        await GetTextAsync();
-    }
-
-    private async Task GetTextAsync()
-    {
-        int? price = await _marketService.GetLowestPriceAsync("braton_prime_barrel");
-        ResultText.Text = $"Price for braton prime barrel: {price} pl.\n";
+        ResultText.Text = "Ready! [F9] Scan | [F8] Hide | [Shift+F8] Exit";
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -186,6 +182,10 @@ public partial class MainWindow : Window
                     if(info == null)
                     {
                         return $"{reward} | ? pl. | ? duc.";
+                    }
+                    if (info.Value.Platinum == 0 && info.Value.Ducats == 0)
+                    {
+                        return $"{reward} | Forma (Untradeable)";
                     }
                     if (info.Value.Platinum == null)
                     {

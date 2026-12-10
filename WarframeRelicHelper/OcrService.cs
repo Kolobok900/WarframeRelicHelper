@@ -5,10 +5,11 @@ using Windows.Graphics.Imaging;
 using Windows.Media.Ocr;
 using Windows.Graphics;
 using System.Runtime.InteropServices;
+using WarframeRelicHelper.Interfaces;
 
 namespace WarframeRelicHelper
 {
-    class OcrService
+    class OcrService : IOcrService
     {
         const int SM_CXSCREEN = 0;
         const int SM_CYSCREEN = 1;
